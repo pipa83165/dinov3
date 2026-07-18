@@ -16,8 +16,13 @@ Usage:
     PYTHONPATH=. python -m dinov3.eval.multilayer.convert_timm_checkpoint \
         --timm-checkpoint /path/to/model.safetensors \
         --hub-model dinov3_vitl16 \
-        --output dinov3_vitl16_from_timm.pth \
+        --output dinov3_vitl16_from_timm-timmconv.pth \
         --parity-check  # optional, requires `pip install timm`
+
+The output filename must end in '-<8 chars>.pth': several hub entrypoints
+(e.g. dinov3_vitl16) sniff the official checkpoints' hash suffix from custom
+weight paths and reject names without one. Avoid the reserved hashes
+('8aa4cbdd', 'eadcf0ff', ...) - they select architecture variants.
 
 The output file works with both loading paths of this repo:
   - hub entrypoints / multilayer CLIs: `--weights dinov3_vitl16_from_timm.pth`
@@ -144,6 +149,12 @@ def get_args_parser():
 
 
 def main(args):
+    if not re.search(r"-.{8}\.pth$", args.output):
+        raise SystemExit(
+            f"--output must end in '-<8 chars>.pth' (e.g. {Path(args.output).stem}-timmconv.pth): "
+            "hub entrypoints such as dinov3_vitl16 parse that suffix from custom weight paths "
+            "and raise ValueError otherwise."
+        )
     model = torch.hub.load(str(REPO_ROOT), args.hub_model, source="local", pretrained=False)
     model.eval()
     target_state = model.state_dict()
