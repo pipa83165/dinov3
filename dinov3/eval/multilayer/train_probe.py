@@ -18,23 +18,24 @@ Example:
 
 import argparse
 import contextlib
+import logging
 from functools import partial
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 
-from dinov3.data import DatasetWithEnumeratedTargets, make_data_loader, make_dataset
+from dinov3.data import DatasetWithEnumeratedTargets, SamplerType, make_data_loader, make_dataset
 from dinov3.eval.multilayer.weighter import StatsLayerWeighter, WeightedFusionBackbone
 from dinov3.eval.segmentation.config import DEFAULT_MEAN, DEFAULT_STD
 from dinov3.eval.segmentation.eval import evaluate_segmentation_model
 from dinov3.eval.segmentation.models import FeatureDecoder
 from dinov3.eval.segmentation.models.heads.linear_head import LinearHead
-from dinov3.eval.segmentation.train import InfiniteDataloader
 from dinov3.eval.segmentation.transforms import (
     make_segmentation_eval_transforms,
     make_segmentation_train_transforms,
 )
+from dinov3.logging import setup_logging
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -66,6 +67,7 @@ def get_args_parser():
     parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--total-iters", type=int, default=40_000)
     parser.add_argument("--eval-interval", type=int, default=5_000)
+    parser.add_argument("--val-subset", type=int, default=0, help="evaluate on only the first N val images (0 = all)")
     parser.add_argument("--log-interval", type=int, default=100)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-3)
@@ -87,6 +89,9 @@ def load_layer_stats(stats_file: str, layers: str):
 
 
 def main(args):
+    # The reused segmentation eval helpers report progress through the "dinov3"
+    # logger; without handlers a full validation pass looks like a hang.
+    setup_logging(level=logging.INFO)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -134,18 +139,21 @@ def main(args):
     train_dataset = DatasetWithEnumeratedTargets(
         make_dataset(dataset_str=f"{args.train_dataset}:root={args.dataset_root}", transforms=train_transforms)
     )
-    val_dataset = DatasetWithEnumeratedTargets(
-        make_dataset(dataset_str=f"{args.val_dataset}:root={args.dataset_root}", transforms=val_transforms)
-    )
-    train_dataloader = InfiniteDataloader(
-        make_data_loader(
-            dataset=train_dataset,
-            batch_size=args.batch_size,
-            num_workers=args.num_workers,
-            sampler_type=None,
-            shuffle=True,
-            drop_last=True,
-        )
+    val_base = make_dataset(dataset_str=f"{args.val_dataset}:root={args.dataset_root}", transforms=val_transforms)
+    if args.val_subset:
+        val_base = torch.utils.data.Subset(val_base, range(min(args.val_subset, len(val_base))))
+    val_dataset = DatasetWithEnumeratedTargets(val_base)
+    # The infinite sampler shuffles; a plain DataLoader via sampler_type=None
+    # would silently iterate in dataset order (make_data_loader only applies
+    # `shuffle` to samplers)
+    train_dataloader = make_data_loader(
+        dataset=train_dataset,
+        batch_size=args.batch_size,
+        num_workers=args.num_workers,
+        sampler_type=SamplerType.INFINITE,
+        shuffle=True,
+        seed=0,
+        drop_last=True,
     )
     val_dataloader = make_data_loader(
         dataset=val_dataset,

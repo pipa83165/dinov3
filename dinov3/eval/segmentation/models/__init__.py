@@ -54,7 +54,7 @@ def _get_backbone_out_indices(
             out_indices = [4, 11, 17, 23]
         else:
             out_indices = [i * (n_blocks // 4) - 1 for i in range(1, 5)]
-    assert all([out_index < n_blocks for out_index in out_indices])
+    assert all([0 <= out_index < n_blocks for out_index in out_indices])
     return out_indices
 
 

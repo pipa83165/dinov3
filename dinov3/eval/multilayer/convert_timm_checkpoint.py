@@ -24,6 +24,10 @@ The output filename must end in '-<8 chars>.pth': several hub entrypoints
 weight paths and reject names without one. Avoid the reserved hashes
 ('8aa4cbdd', 'eadcf0ff', ...) - they select architecture variants.
 
+Scope: covers the plain-MLP ViTs (S/S+/B/L). The H+/7B variants use untied
+CLS/patch norms whose tensors timm drops entirely; conversion then fails
+fast with a missing-target-keys error rather than producing bad weights.
+
 The output file works with both loading paths of this repo:
   - hub entrypoints / multilayer CLIs: `--weights dinov3_vitl16_from_timm.pth`
   - eval configs: `model.config_file=... model.pretrained_weights=<output>`

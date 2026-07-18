@@ -92,6 +92,7 @@ def get_args_parser():
 
 
 def main(args):
+    torch.manual_seed(0)  # the spectral/Gram statistics subsample patches with randperm
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     hub_kwargs = {"weights": args.weights} if args.weights else {}
     model = torch.hub.load(str(REPO_ROOT), args.hub_model, source="local", **hub_kwargs)
