@@ -95,6 +95,7 @@ def test_segmentation(backbone, config):
             num_classes=config.decoder_head.num_classes,
             autocast_dtype=config.model_dtype.autocast_dtype,
             dropout=config.decoder_head.dropout,
+            use_backbone_norm=config.decoder_head.use_backbone_norm,
         )
         state_dict = torch.load(config.load_from, map_location="cpu")["model"]
         _, _ = segmentation_model.load_state_dict(state_dict, strict=False)

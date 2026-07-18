@@ -57,7 +57,8 @@ class DatasetConfig:
 @dataclass
 class DecoderConfig:
     type: str = "m2f"  # Decoder type must be one of [linear, m2f]
-    backbone_out_layers: BackboneLayersSet = BackboneLayersSet.LAST
+    # BackboneLayersSet (or its string name), or an explicit list of layer indices, e.g. [4, 11, 17, 23]
+    backbone_out_layers: Any = BackboneLayersSet.LAST
     use_batchnorm: bool = True
     use_cls_token: bool = False
     use_backbone_norm: bool = True  # Uses the backbone's output normalization on all layers

@@ -157,6 +157,7 @@ def train_segmentation(
         num_classes=config.decoder_head.num_classes,
         autocast_dtype=config.model_dtype.autocast_dtype,
         dropout=config.decoder_head.dropout,
+        use_backbone_norm=config.decoder_head.use_backbone_norm,
     )
     global_device = distributed.get_rank()
     local_device = torch.cuda.current_device()
