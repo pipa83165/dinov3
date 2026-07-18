@@ -37,9 +37,14 @@ def _get_backbone_out_indices(
     ViT/B (12 blocks): [2, 5, 8, 11]
     ViT/L (24 blocks): [5, 11, 17, 23] (classic), [4, 11, 17, 23] (used in the paper)
     ViT/g (40 blocks): [9, 19, 29, 39]
+    Alternatively, an explicit sequence of layer indices can be passed instead of the enum.
     """
     n_blocks = getattr(model, "n_blocks", 1)
-    if backbone_out_layers == BackboneLayersSet.LAST:
+    if isinstance(backbone_out_layers, str):
+        backbone_out_layers = BackboneLayersSet(backbone_out_layers)
+    if not isinstance(backbone_out_layers, BackboneLayersSet):
+        out_indices = [int(i) for i in backbone_out_layers]  # explicit layer indices (list, tuple or ListConfig)
+    elif backbone_out_layers == BackboneLayersSet.LAST:
         out_indices = [n_blocks - 1]
     elif backbone_out_layers == BackboneLayersSet.FOUR_LAST:
         out_indices = [i for i in range(n_blocks - 4, n_blocks)]
@@ -49,7 +54,7 @@ def _get_backbone_out_indices(
             out_indices = [4, 11, 17, 23]
         else:
             out_indices = [i * (n_blocks // 4) - 1 for i in range(1, 5)]
-    assert all([out_index < n_blocks for out_index in out_indices])
+    assert all([0 <= out_index < n_blocks for out_index in out_indices])
     return out_indices
 
 
@@ -81,6 +86,7 @@ def build_segmentation_decoder(
     num_classes=150,
     dropout=0.1,
     autocast_dtype=torch.float32,
+    use_backbone_norm=True,
 ):
     backbone_indices_to_use = _get_backbone_out_indices(backbone_model, backbone_out_layers)
     autocast_ctx = partial(torch.autocast, device_type="cuda", enabled=True, dtype=autocast_dtype)
@@ -110,15 +116,13 @@ def build_segmentation_decoder(
             autocast_ctx=autocast_ctx,
             reshape=True,
             return_class_token=False,
+            norm=use_backbone_norm,
         )
         # Important: we freeze the backbone
         backbone_model.requires_grad_(False)
         embed_dim = backbone_model.feature_model.embed_dim
         if isinstance(embed_dim, int):
-            if backbone_out_layers in [BackboneLayersSet.FOUR_LAST, BackboneLayersSet.FOUR_EVEN_INTERVALS]:
-                embed_dim = [embed_dim] * 4
-            else:
-                embed_dim = [embed_dim]
+            embed_dim = [embed_dim] * len(backbone_indices_to_use)
         decoder = LinearHead(
             in_channels=embed_dim,
             n_output_channels=num_classes,

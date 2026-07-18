@@ -76,7 +76,7 @@ def wrap_model(
 
 
 class ModelWithIntermediateLayers(nn.Module):
-    def __init__(self, feature_model, n, autocast_ctx, reshape=False, return_class_token=True):
+    def __init__(self, feature_model, n, autocast_ctx, reshape=False, return_class_token=True, norm=True):
         super().__init__()
         self.feature_model = feature_model
         self.feature_model.eval()
@@ -84,6 +84,7 @@ class ModelWithIntermediateLayers(nn.Module):
         self.autocast_ctx = autocast_ctx
         self.reshape = reshape
         self.return_class_token = return_class_token
+        self.norm = norm  # Apply the backbone's output normalization to the extracted layers
 
     def forward(self, images):
         with torch.inference_mode():
@@ -92,7 +93,8 @@ class ModelWithIntermediateLayers(nn.Module):
                     images,
                     n=self.n,
                     reshape=self.reshape,
-                    return_class_token=self.return_class_token
+                    return_class_token=self.return_class_token,
+                    norm=self.norm,
                 )
         return features
 
